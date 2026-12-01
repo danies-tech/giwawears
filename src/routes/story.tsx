@@ -1,0 +1,17 @@
+import { createRoute, Link } from '@tanstack/react-router'
+import { Route as rootRoute } from './__root'
+import { StoreHeader } from '../components/layout/StoreHeader'
+import '../styles/brand-pages.css'
+
+export const Route = createRoute({ getParentRoute: () => rootRoute, path: '/story', component: StoryRoute })
+
+function StoryRoute() {
+  return <div className="brand-page story-page"><StoreHeader /><main>
+    <section className="brand-hero story-hero"><div className="brand-hero-copy"><p className="brand-overline">GIWA WEARS / OUR STORY</p><h1>Wear your<br /><em>legacy.</em></h1><p>Contemporary African menswear rooted in identity, crafted for expression, and designed to last.</p><div className="brand-actions"><Link className="brand-button brand-button-gold" to="/shop">Explore the collection <span>↗</span></Link><a className="brand-button brand-button-line" href="#values">Our point of view <span>↓</span></a></div></div><div className="brand-hero-media"><img src="/images/heritage-campaign.jpeg" alt="GIWA heritage campaign" /><span>IDENTITY / 01</span></div></section>
+    <section className="brand-section story-manifesto"><div className="manifesto-mark"><img src="/images/giwa-elephant.png" alt="GIWA elephant emblem" /><span>STRENGTH / WISDOM / INDIVIDUALITY</span></div><div><p className="brand-overline">THE GIWA POINT OF VIEW</p><h2>There is power<br /><em>in knowing who you are.</em></h2><p>GIWA is a contemporary African fashion house for people who move with intention. We believe clothing can be both considered and expressive — a quiet language for the life you are building.</p><p>Our elephant emblem carries the values at the centre of the brand: grounded strength, patient wisdom, and the confidence to take your own path.</p></div></section>
+    <section className="brand-section" id="values"><div className="brand-section-heading"><div><p className="brand-overline">THE VALUES</p><h2>Built around<br /><em>what matters.</em></h2></div><p>Every collection begins with a point of view, not a trend.</p></div><div className="values-grid"><Value number="01" title="Strength" copy="Garments with structure and presence for the moments that ask more of you." /><Value number="02" title="Wisdom" copy="A slower approach to material, proportion, and the details worth keeping." /><Value number="03" title="Individuality" copy="Pieces that leave room for the person wearing them to be fully seen." /></div></section>
+    <section className="brand-section story-craft"><div className="story-craft-image"><img src="/images/marbled-shirt.png" alt="GIWA garment texture" /></div><div><p className="brand-overline">THE CRAFT</p><h2>Details that<br /><em>hold their ground.</em></h2><p>From the elephant embroidery to the way a collar sits, GIWA is made through a series of deliberate choices. The result is not noise. It is recognition.</p><Link className="brand-button brand-button-line" to="/collections">See the collection <span>↗</span></Link></div></section>
+  </main><footer className="brand-footer"><div className="store-brand"><img src="/images/giwa-elephant.png" alt="" /><span>GIWA<small>W E A R S</small></span></div><p>WEAR YOUR STORY™</p><span>OUR STORY / GIWA WEARS</span></footer></div>
+}
+
+function Value({ number, title, copy }: { number: string; title: string; copy: string }) { return <article className="value-card"><span>{number}</span><h3>{title}</h3><p>{copy}</p></article> }

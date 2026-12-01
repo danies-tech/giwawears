@@ -1,0 +1,8 @@
+[
+  {"id":"giwa-heritage-shirt","name":"Checked Short Sleeve Shirt","category":"Shirts","price":68000,"currency":"NGN","color":"black","image":"/images/heritage-shirt.jpeg","fit":"model","tag":"NEW","sizes":["S","M","L","XL","XXL"],"available":true},
+  {"id":"giwa-ivory-zip-jacket","name":"Ivory Zip Pocket Jacket","category":"Jackets","price":72000,"currency":"NGN","color":"ivory","image":"/images/ivory-jacket.png","fit":"contain","tag":"BESTSELLER","sizes":["S","M","L","XL"],"available":true},
+  {"id":"giwa-emerald-zip-jacket","name":"Emerald Zip Pocket Jacket","category":"Jackets","price":75000,"currency":"NGN","color":"green","image":"/images/emerald-jacket.png","fit":"contain","sizes":["M","L","XL"],"available":true},
+  {"id":"giwa-brown-field-jacket","name":"Heritage Brown Field Jacket","category":"Jackets","price":89000,"currency":"NGN","color":"brown","image":"/images/brown-jacket.png","fit":"contain","sizes":["S","M","L","XL"],"available":true},
+  {"id":"giwa-marbled-zip-shirt","name":"Marbled Zip Shirt","category":"Shirts","price":64000,"currency":"NGN","color":"ivory","image":"/images/marbled-shirt.png","fit":"contain","sizes":["S","M","L"],"available":true},
+  {"id":"giwa-heritage-overshirt","name":"GIWA Heritage Overshirt","category":"Tops","price":58000,"currency":"NGN","color":"black","image":"/images/heritage-campaign.jpeg","fit":"model","sizes":["M","L","XL"],"available":true}
+]

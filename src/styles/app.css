@@ -1,0 +1,7 @@
+@import "tailwindcss";
+@import "./legacy.css";
+@import "./cart.css";
+
+.hero-backdrop { background-image: url('/images/hero-campaign.png'); }
+.studio-promo { background-image: linear-gradient(150deg, #15110d99, #3c2917), url('/images/studio-reference.png'); }
+
