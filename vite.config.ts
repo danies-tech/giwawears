@@ -9,7 +9,7 @@ export default defineConfig({
   resolve: { tsconfigPaths: true },
   plugins: [
     tanstackStart({ server: { entry: './server-entry.ts' } }),
-    nitro({ serverDir: './server' }),
+    nitro(),
     react(),
     tailwindcss(),
   ],
