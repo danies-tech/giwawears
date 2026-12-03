@@ -7,13 +7,13 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:client": "vite dev",
-    "dev:api": "node server.js",
+    "dev:api": "node server-runner.js",
     "start": "vite preview",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
-    "check": "node --check server.js && node --check server/admin.js && node --check server/supabase.js && node --check server/validation.js && node --check server/customer.js && node --check scripts/check-customer-schema.mjs && node --check scripts/check-customer-auth.mjs",
+    "check": "node --check server/api-server.js && node --check server-runner.js && node --check server/admin.js && node --check server/supabase.js && node --check server/validation.js && node --check server/customer.js && node --check scripts/check-customer-schema.mjs && node --check scripts/check-customer-auth.mjs",
     "db:check": "node scripts/check-supabase.mjs",
     "db:check:customers": "node scripts/check-customer-schema.mjs",
     "test:customer:live": "node scripts/check-customer-auth.mjs"
@@ -23,6 +23,7 @@
     "@tanstack/react-router": "^1.170.46",
     "@tanstack/react-start": "^1.169.7",
     "gsap": "^3.15.1",
+    "nitro": "^3.0.261103-rc",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"

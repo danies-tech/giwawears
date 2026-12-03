@@ -8,7 +8,7 @@ const { db, auth, queries, replies } = vi.hoisted(() => ({ db: { from: vi.fn() }
 vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn(() => ({ ...db, auth })) }))
 import { authenticateCustomer, registerCustomer, registrationRedirect, getCustomerOrders, saveCustomerAddress, updateCustomerProfile, deleteCustomerAddress } from './customer.js'
 import { createOrderInSupabase, getOrderByAccessToken, normalisePaymentSettings } from './supabase.js'
-import { server } from '../server.js'
+import { server } from './api-server.js'
 
 const user = { id: 'verified-owner' }
 const token = 'a'.repeat(43)

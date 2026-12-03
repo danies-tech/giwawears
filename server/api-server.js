@@ -1,17 +1,15 @@
-import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { loadEnvFile } from 'node:process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createOrderInSupabase, getOrderByAccessToken, getProductFromSupabase, getProductsFromSupabase, isSupabaseConfigured } from './server/supabase.js';
-import { authenticateAdmin, changeAdminOrderStatus, getAdminCollections, getAdminOrders, getAdminOverview, getAdminProducts, getAdminSettings, saveAdminCollection, saveAdminProduct, saveAdminSettings, uploadAdminImage } from './server/admin.js';
-import { parseAdminCollection, parseAdminImage, parseAdminProduct, parseAdminSettings, parseAdminStatus, parseOrderInput } from './server/validation.js';
-import { authenticateCustomer, registerCustomer, getCustomerProfile, updateCustomerProfile, getCustomerAddresses, saveCustomerAddress, deleteCustomerAddress, getCustomerOrders } from './server/customer.js';
+import { createOrderInSupabase, getOrderByAccessToken, getProductFromSupabase, getProductsFromSupabase, isSupabaseConfigured } from './supabase.js';
+import { authenticateAdmin, changeAdminOrderStatus, getAdminCollections, getAdminOrders, getAdminOverview, getAdminProducts, getAdminSettings, saveAdminCollection, saveAdminProduct, saveAdminSettings, uploadAdminImage } from './admin.js';
+import { parseAdminCollection, parseAdminImage, parseAdminProduct, parseAdminSettings, parseAdminStatus, parseOrderInput } from './validation.js';
+import { authenticateCustomer, registerCustomer, getCustomerProfile, updateCustomerProfile, getCustomerAddresses, saveCustomerAddress, deleteCustomerAddress, getCustomerOrders } from './customer.js';
 
 try { loadEnvFile(); } catch { /* .env is optional in deployed environments. */ }
 
-const root = path.dirname(fileURLToPath(import.meta.url));
-const port = Number(process.env.PORT || 3001);
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_BODY_BYTES = 1_000_000;
 const productFile = path.join(root, 'data', 'products.json');
 const orderAttempts = new Map();
@@ -177,4 +175,4 @@ export async function server(request, response) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) createServer(server).listen(port, () => console.log(`GIWA WEARS running at http://localhost:${port}`));
+export default server

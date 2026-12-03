@@ -41,7 +41,7 @@ try {
   const port = portProbe.address().port
   await new Promise(resolve => portProbe.close(resolve))
   base = `http://127.0.0.1:${port}`
-  apiProcess = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
+  apiProcess = spawn(process.execPath, ['server-runner.js'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'pipe', 'pipe'] })
   // Do not forward server output: errors may contain implementation details.
   apiProcess.stderr.resume()
   await Promise.race([once(apiProcess.stdout, 'data'), once(apiProcess, 'exit').then(() => { throw new Error('QA API could not start') })])
