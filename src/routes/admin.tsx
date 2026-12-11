@@ -40,7 +40,22 @@ function AdminWorkspace({ session }: { session: Session }) {
   const [error, setError] = useState('')
   async function refresh() { setError(''); try { const [overviewData, productData, orderData, settingsData] = await Promise.all([adminFetch<AdminOverview>('/api/admin/overview'), adminFetch<{ products: AdminProduct[] }>('/api/admin/products'), adminFetch<{ orders: AdminOrder[] }>('/api/admin/orders'), adminFetch<{ settings: Record<string, unknown> }>('/api/admin/settings')]); setOverview(overviewData); setProducts(productData.products); setOrders(orderData.orders); setSettings(settingsData.settings) } catch (value) { setError(value instanceof Error ? value.message : 'Unable to load dashboard') } }
   useEffect(() => { refresh() }, [])
-  async function saveProduct(product: AdminProduct) { await adminFetch('/api/admin/products', { method: 'POST', body: JSON.stringify(product) }); setNotice('Product saved'); await refresh() }
+  async function saveProduct(product: AdminProduct) {
+    const payload = {
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      description: product.description || '',
+      basePrice: Number(product.basePrice),
+      defaultColor: product.defaultColor,
+      imagePath: product.imagePath,
+      fit: product.fit,
+      tag: product.tag ?? null,
+      available: product.available,
+      variants: product.variants.map(variant => ({ size: variant.size, color: variant.color, price: Number(variant.price), stockQuantity: variant.stockQuantity ?? variant.stock_quantity ?? null, available: variant.available })),
+    }
+    await adminFetch('/api/admin/products', { method: 'POST', body: JSON.stringify(payload) }); setNotice('Product saved'); await refresh()
+  }
   async function verifyPayment(reference: string) { await adminFetch(`/api/admin/orders/${encodeURIComponent(reference)}/payment`, { method: 'POST', body: JSON.stringify({ notes: 'Verified by GIWA staff.' }) }); setNotice('Payment verification recorded'); await refresh() }
   async function changeStatus(reference: string, status: string) { await adminFetch(`/api/admin/orders/${encodeURIComponent(reference)}/status`, { method: 'PATCH', body: JSON.stringify({ status, notes: 'Updated from admin dashboard.' }) }); setNotice('Order status updated'); await refresh() }
   return <div className="admin-page"><aside className="admin-sidebar"><div className="admin-brand">GIWA <small>WEARS / ADMIN</small></div><nav>{(['overview', 'products', 'collections', 'orders', 'settings'] as const).map(item => <button className={tab === item ? 'active' : ''} key={item} onClick={() => setTab(item)}>{item}</button>)}</nav><div className="admin-user"><span>{session.user.email}</span><button onClick={() => adminSignOut()}>Sign out</button></div></aside><main className="admin-main"><header className="admin-topbar"><div><p className="admin-kicker">GIWA WEARS / ADMIN</p><h1>{tab}</h1></div><span className="admin-role">Authorized workspace</span></header>{notice && <div className="admin-notice">{notice}</div>}{error && <div className="admin-error">{error}</div>}{tab === 'overview' && overview && <Overview data={overview} />}{tab === 'products' && <Products products={products} onSave={saveProduct} />}{tab === 'collections' && <Collections products={products} onDone={refresh} />}{tab === 'orders' && <Orders orders={orders} onVerify={verifyPayment} onStatus={changeStatus} />}{tab === 'settings' && <Settings values={settings} onSaved={refresh} />}</main></div>
