@@ -4,6 +4,8 @@
 **Date:** 23 November 2026  
 **Scope:** Node API and static asset boundary.
 
+> Historical record. The `server.js` file named below was later replaced by [server/api-server.js](../server/api-server.js), and static files are now served by Vercel. See [PROJECT_STATUS.md](./PROJECT_STATUS.md) for current changes.
+
 ## Findings addressed
 
 ### Project-root file exposure — corrected

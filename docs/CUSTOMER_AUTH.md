@@ -79,7 +79,7 @@ The customer schema probe now passes. `npm run test:customer:live` passed agains
 
 WhatsApp quotation follow-up: added the delivery-request message builder and [DeliveryWhatsApp](../src/components/DeliveryWhatsApp.tsx) UI to order review. All 87 tests in 12 files, TypeScript, lint, syntax checks, and production build passed. Tests use synthetic saved-order fixtures; no live order, WhatsApp message, or payment was created in this follow-up. The earlier live customer-schema blocker remains unverified.
 
-- Server: [server.js](../server.js), [customer.js](../server/customer.js), [supabase.js](../server/supabase.js), and [customer.test.js](../server/customer.test.js).
+- Server: [api-server.js](../server/api-server.js), [customer.js](../server/customer.js), [supabase.js](../server/supabase.js), and [customer.test.js](../server/customer.test.js).
 - Database: [customer-account migration](../supabase/migrations/202612010001_customer_accounts.sql). Existing migrations were preserved.
 - Auth UI: [AuthPage](../src/components/AuthPage.tsx), [AuthCallback](../src/components/AuthCallback.tsx), [PasswordField](../src/components/PasswordField.tsx), and [AccountSecurity](../src/components/AccountSecurity.tsx).
 - Routes: [login](../src/routes/login.tsx), [register](../src/routes/register.tsx), [forgot-password](../src/routes/forgot-password.tsx), [reset-password](../src/routes/reset-password.tsx), [auth.callback](../src/routes/auth.callback.tsx), [account](../src/routes/account.tsx), [checkout](../src/routes/checkout.tsx), [order review](../src/routes/order.$reference.tsx), [root provider](../src/routes/__root.tsx), and generated route registration.

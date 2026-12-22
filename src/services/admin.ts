@@ -18,7 +18,7 @@ export async function adminFetch<T>(path: string, init: RequestInit = {}): Promi
   if (!session) throw new Error('Administrator session expired')
   const response = await fetch(path, { ...init, headers: { 'content-type': 'application/json', ...(init.headers || {}), authorization: `Bearer ${session.access_token}` } })
   const body = await response.text()
-  let data: (T & { error?: string }) | null = null
+  let data: T & { error?: string }
   try { data = JSON.parse(body) as T & { error?: string } } catch { throw new Error(`Admin request returned a non-JSON response (${response.status})`) }
   if (!response.ok) throw new Error(data.error || 'Admin request failed')
   return data

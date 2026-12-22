@@ -63,37 +63,34 @@ export async function getProductFromSupabase(id) {
   return data ? mapProduct(data) : null
 }
 
+// Error codes raised by the place_order database function.
+const ORDER_ERRORS = {
+  GW001: 'This order has already been submitted',
+  GW002: 'One or more products are unavailable',
+  GW003: 'One or more selected variants are unavailable',
+  23505: 'This order has already been submitted',
+}
+
 export async function createOrderInSupabase(input, user) {
   if (!user?.id) throw Object.assign(new Error('Authentication required'), { status: 401 })
   const client = getSupabaseAdmin()
   if (!client) return null
-  const { data: duplicate, error: duplicateError } = await client.from('orders').select('order_reference').eq('idempotency_key', input.idempotencyKey).maybeSingle()
-  if (duplicateError) throw duplicateError
-  if (duplicate) { const error = new Error('This order has already been submitted'); error.status = 409; throw error }
-  const lines = []
-  for (const item of input.items) {
-    const { data: product, error: productError } = await client.from('products').select('id,name,available').eq('id', item.productId).maybeSingle()
-    if (productError) throw productError
-    if (!product || !product.available) { const error = new Error('One or more products are unavailable'); error.status = 409; throw error }
-    const { data: variant, error: variantError } = await client.from('product_variants').select('id,size,color,price,stock_quantity,available').eq('product_id', item.productId).eq('size', item.size).eq('color', item.color).maybeSingle()
-    if (variantError) throw variantError
-    if (!variant || !variant.available || (variant.stock_quantity !== null && variant.stock_quantity < item.quantity)) { const error = new Error('One or more selected variants are unavailable'); error.status = 409; throw error }
-    lines.push({ productId: product.id, variantId: variant.id, productName: product.name, selectedSize: variant.size, selectedColor: variant.color, quantity: item.quantity, unitPrice: variant.price, lineTotal: variant.price * item.quantity })
-  }
-  const subtotal = lines.reduce((sum, line) => sum + line.lineTotal, 0)
   const paymentSettings = await getPaymentSettings()
-  const deliveryCharge = paymentSettings.deliveryCharge
-  const total = deliveryCharge === null ? null : subtotal + deliveryCharge
   const accessToken = randomBytes(32).toString('base64url')
   // Snapshot the payment agreement on the saved order. Never take it from the
   // browser or reinterpret historical orders when store settings change.
   const deliveryDetails = { ...input.delivery, paymentScope: paymentSettings.paymentScope }
-  const order = { order_reference: orderNumber(), idempotency_key: input.idempotencyKey, access_token_hash: hashAccessToken(accessToken), access_token_expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30).toISOString(), customer_name: input.customer.name, customer_email: input.customer.email, customer_phone: input.customer.phone, delivery_details: deliveryDetails, status: 'PENDING_PAYMENT', subtotal, delivery_charge: deliveryCharge, total, currency: 'NGN' }
-  const { data: savedOrder, error: orderError } = await client.from('orders').insert({ ...order, user_id: user.id }).select('id,order_reference,status,subtotal,delivery_charge,total,currency,created_at,customer_name,customer_email,customer_phone,delivery_details').single()
-  if (orderError) throw orderError
-  const { error: itemsError } = await client.from('order_items').insert(lines.map(line => ({ order_id: savedOrder.id, product_id: line.productId, variant_id: line.variantId, product_name: line.productName, selected_size: line.selectedSize, selected_color: line.selectedColor, quantity: line.quantity, unit_price: line.unitPrice, line_total: line.lineTotal })))
-  if (itemsError) { await client.from('orders').delete().eq('id', savedOrder.id); throw itemsError }
-  return { id: savedOrder.order_reference, reference: savedOrder.order_reference, accessToken, createdAt: savedOrder.created_at, status: savedOrder.status, currency: savedOrder.currency, items: lines, customer: { name: savedOrder.customer_name, email: savedOrder.customer_email, phone: savedOrder.customer_phone }, delivery: savedOrder.delivery_details, subtotal: savedOrder.subtotal, deliveryCharge: savedOrder.delivery_charge, total: savedOrder.total, paymentScope: savedOrder.delivery_details?.paymentScope === 'garments_only' ? 'garments_only' : 'full_order', payment: paymentSettings }
+  const order = { order_reference: orderNumber(), idempotency_key: input.idempotencyKey, access_token_hash: hashAccessToken(accessToken), access_token_expires_at: new Date(Date.now() + 1000 * 60 * 60 * 24 * 30).toISOString(), customer_name: input.customer.name, customer_email: input.customer.email, customer_phone: input.customer.phone, delivery_details: deliveryDetails, delivery_charge: paymentSettings.deliveryCharge, user_id: user.id }
+  // Only identifiers and quantities go to the database. Prices, names and
+  // stock are read and reserved there, inside one transaction.
+  const items = input.items.map(item => ({ productId: item.productId, size: item.size, color: item.color, quantity: item.quantity }))
+  const { data, error } = await client.rpc('place_order', { p_order: order, p_items: items })
+  if (error) {
+    if (ORDER_ERRORS[error.code]) throw Object.assign(new Error(ORDER_ERRORS[error.code]), { status: 409 })
+    throw error
+  }
+  const savedOrder = data.order
+  return { id: savedOrder.order_reference, reference: savedOrder.order_reference, accessToken, createdAt: savedOrder.created_at, status: savedOrder.status, currency: savedOrder.currency, items: data.lines, customer: { name: savedOrder.customer_name, email: savedOrder.customer_email, phone: savedOrder.customer_phone }, delivery: savedOrder.delivery_details, subtotal: savedOrder.subtotal, deliveryCharge: savedOrder.delivery_charge, total: savedOrder.total, paymentScope: savedOrder.delivery_details?.paymentScope === 'garments_only' ? 'garments_only' : 'full_order', payment: paymentSettings }
 }
 
 export async function getOrderByAccessToken(reference, token, user) {

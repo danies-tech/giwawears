@@ -1,0 +1,63 @@
+/* Shared site header. Colours are set here so the header looks the same on
+   every page, whatever page-level variables exist. */
+:root { --site-header-height: 76px; }
+
+.site-header {
+  --hdr-gold: #c9a66b;
+  --hdr-ivory: #f4f0e8;
+  --hdr-muted: #d3cec5;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: clamp(20px, 4vw, 64px);
+  min-height: var(--site-header-height);
+  padding: env(safe-area-inset-top, 0px) clamp(20px, 4.5vw, 70px) 0;
+  border-bottom: 1px solid #f4f0e81f;
+  background: #090909f2;
+  color: var(--hdr-ivory);
+  font-family: 'Manrope', Arial, sans-serif;
+  transition: background-color .25s ease;
+}
+
+/* Home page: floats over the hero, then turns solid once the visitor scrolls. */
+.site-header--overlay { position: fixed; left: 0; right: 0; background: linear-gradient(#090909dd, #09090900); }
+.site-header--overlay.is-scrolled { background: #090909f2; }
+
+.site-header__brand { display: flex; align-items: center; gap: 8px; color: var(--hdr-ivory); font: 600 20px 'Space Grotesk', sans-serif; letter-spacing: .25em; white-space: nowrap; text-decoration: none; }
+.site-header__brand img { width: 40px; height: 40px; object-fit: cover; border-radius: 50%; filter: brightness(1.2); }
+.site-header__brand small { display: block; margin-top: 3px; color: var(--hdr-gold); font: 600 7px 'Manrope', sans-serif; letter-spacing: .5em; text-align: center; }
+
+.site-header__nav { display: flex; flex: 1; align-items: center; justify-content: center; gap: clamp(16px, 3vw, 42px); }
+.site-header__nav a { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; color: var(--hdr-muted); font: 600 12px 'Space Grotesk', sans-serif; letter-spacing: .1em; text-transform: uppercase; text-decoration: none; white-space: nowrap; }
+.site-header__nav a:hover, .site-header__nav a:focus-visible, .site-header__nav a.active { color: var(--hdr-gold); }
+.site-header__nav a.active::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--hdr-gold); }
+.site-header__nav b { padding: 2px 6px; border-radius: 8px; background: var(--hdr-gold); color: #17120b; font-size: 8px; letter-spacing: .05em; }
+
+.site-header__actions { display: flex; align-items: center; gap: 10px; }
+.site-header__actions a, .site-header__actions button { position: relative; display: inline-grid; place-items: center; min-width: 40px; height: 40px; border: 0; background: none; color: var(--hdr-ivory); font-size: 20px; text-decoration: none; cursor: pointer; }
+.site-header__actions a:hover, .site-header__actions button:hover { color: var(--hdr-gold); }
+.site-header__actions .site-header__account { padding: 0 14px; border: 1px solid #c9a66b66; border-radius: 999px; font: 600 11px 'Space Grotesk', sans-serif; letter-spacing: .1em; text-transform: uppercase; }
+.site-header__actions span { position: absolute; top: 2px; right: 0; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--hdr-gold); color: #17120b; font: 700 9px 'Manrope', sans-serif; }
+
+/* Tablets: tighten spacing so all links still fit on one row. */
+@media (max-width: 960px) {
+  .site-header { gap: 16px; }
+  .site-header__nav { gap: 16px; }
+  .site-header__nav a { font-size: 11px; }
+}
+
+/* Phones: the links get their own row right under the logo, always visible.
+   If they don't fit, the row scrolls sideways. */
+@media (max-width: 767px) {
+  :root { --site-header-height: 112px; }
+  .site-header { flex-wrap: wrap; gap: 0 12px; padding: env(safe-area-inset-top, 0px) 16px 0; }
+  .site-header__brand { min-height: 60px; font-size: 17px; }
+  .site-header__brand img { width: 34px; height: 34px; }
+  .site-header__actions { margin-left: auto; gap: 4px; }
+  .site-header__actions .site-header__account { padding: 0 10px; font-size: 10px; }
+  .site-header__nav { order: 3; flex: 0 0 100%; justify-content: flex-start; gap: 22px; margin: 0 -16px; padding: 0 16px 6px; overflow-x: auto; scrollbar-width: none; border-top: 1px solid #f4f0e814; }
+  .site-header__nav::-webkit-scrollbar { display: none; }
+  .site-header__nav a { padding: 13px 0 10px; font-size: 12px; }
+}

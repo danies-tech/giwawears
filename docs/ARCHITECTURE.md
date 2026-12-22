@@ -41,7 +41,8 @@ The initial route is `/`. The route tree is composed in `src/routeTree.gen.ts` f
 
 - `src/services/catalog.ts` owns catalogue retrieval.
 - `src/types/catalog.ts` defines the product contract used by React components.
-- `server.js` owns API validation, product lookup, order total calculation, and persistence.
+- `server/api-server.js` owns API routing and validation. Vercel serves it through the `api/` entry files.
+- The `place_order` database function prices orders, reserves stock and saves the order with its items in one transaction.
 - Customer orders are stored in Supabase; no local order snapshot is used in production.
 
 ## Commands

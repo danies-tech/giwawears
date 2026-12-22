@@ -1,5 +1,15 @@
 # GIWA WEARS Project Status
 
+## Checkout integrity and navigation update — 22 December 2026
+
+- Orders are placed by the `place_order` database function. Stock is checked, reduced and saved with the order and its items in one transaction, so two customers cannot buy the last item and no order can be left without items.
+- Cancelling an order returns its stock. Orders placed before this change are marked as not holding stock, so cancelling them changes nothing.
+- Admin status changes follow the allowed moves in [order-status.js](../server/order-status.js). Cancelled is final. The admin dropdown shows only allowed moves.
+- Sign-up and order rate limits are stored in Supabase, so they work across Vercel instances. Client addresses are hashed before storage.
+- The header is shared by every page, stays pinned to the top, and keeps its links visible on phones.
+- **Action required:** apply `supabase/migrations/202612220001_atomic_orders_stock_rate_limits.sql` before deploying. Without it, checkout and admin status changes fail.
+- Not done: variants removed in the admin form are still kept in the database.
+
 ## Customer authentication update — 1 December 2026
 
 Customer authentication, protected checkout/order access, profiles, saved addresses, and account security are implemented. The customer schema is now available, and the live API integration test passed with synthetic users and an order, all subsequently removed. Moniepoint details supplied by the owner and garments-first/separate-delivery settings were saved and read back. Saved-order pricing, NULL optional email, order ownership, RLS isolation, duplicate rejection, unauthorized payment rejection, and WhatsApp text/destination were verified without sending a message or making a payment. See [CUSTOMER_AUTH.md](./CUSTOMER_AUTH.md) for remaining email/browser/deployment checks; this is not a blanket production-ready declaration.

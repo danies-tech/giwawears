@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import { getSupabaseAdmin } from './supabase.js'
+import { canChangeOrderStatus } from './order-status.js'
 
 function adminError(status, message) { const error = new Error(message); error.status = status; return error }
 
@@ -84,11 +85,17 @@ export async function changeAdminOrderStatus(reference, status, notes, adminUser
   const { data: order, error: lookupError } = await client.from('orders').select('id,status').eq('order_reference', reference).maybeSingle()
   if (lookupError) throw lookupError
   if (!order) throw adminError(404, 'Order not found')
-  const { error: updateError } = await client.from('orders').update({ status }).eq('id', order.id)
-  if (updateError) throw updateError
-  const { error: eventError } = await client.from('admin_order_events').insert({ order_id: order.id, admin_user_id: adminUserId, action, from_status: order.status, to_status: status, notes: notes || null })
-  if (eventError) throw eventError
-  return { reference, status }
+  if (order.status === status) throw adminError(409, `Order is already ${status}`)
+  if (!canChangeOrderStatus(order.status, status)) throw adminError(409, `Order cannot move from ${order.status} to ${status}`)
+  // The status update, stock return on cancellation and audit event are
+  // written together. The database refuses if the status changed meanwhile.
+  const { data, error } = await client.rpc('admin_set_order_status', { p_reference: reference, p_from_status: order.status, p_to_status: status, p_notes: notes || '', p_admin_user_id: adminUserId, p_action: action })
+  if (error) {
+    if (error.code === 'GW404') throw adminError(404, 'Order not found')
+    if (error.code === 'GW409') throw adminError(409, 'Order status changed. Refresh and try again.')
+    throw error
+  }
+  return data
 }
 
 export async function getAdminSettings() {

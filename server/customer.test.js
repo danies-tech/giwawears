@@ -4,10 +4,14 @@ import { Readable } from 'node:stream'
 import { readFileSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
-const { db, auth, queries, replies } = vi.hoisted(() => ({ db: { from: vi.fn() }, auth: { getUser: vi.fn(), signUp: vi.fn() }, queries: [], replies: [] }))
+const { db, auth, queries, replies, rpcReplies, rateHits } = vi.hoisted(() => ({ db: { from: vi.fn(), rpc: vi.fn() }, auth: { getUser: vi.fn(), signUp: vi.fn() }, queries: [], replies: [], rpcReplies: [], rateHits: new Map() }))
 vi.mock('@supabase/supabase-js', () => ({ createClient: vi.fn(() => ({ ...db, auth })) }))
 import { authenticateCustomer, registerCustomer, registrationRedirect, getCustomerOrders, saveCustomerAddress, updateCustomerProfile, deleteCustomerAddress } from './customer.js'
 import { createOrderInSupabase, getOrderByAccessToken, normalisePaymentSettings } from './supabase.js'
+import { changeAdminOrderStatus } from './admin.js'
+import { clientAddress, consumeRateLimit } from './rate-limit.js'
+import { ORDER_STATUS_TRANSITIONS, canChangeOrderStatus } from './order-status.js'
+import { adminStatusSchema } from './validation.js'
 import { server } from './api-server.js'
 
 const user = { id: 'verified-owner' }
@@ -15,8 +19,16 @@ const token = 'a'.repeat(43)
 const address = { recipient_name: 'Ada Doe', phone_number: '08012345678', state: 'Lagos', city: 'Ikeja', address_line: '1 Test Street', is_default: true }
 const registration = { fullName: 'Ada Doe', email: 'ada@example.test', phoneNumber: '08012345678', password: 'long-password', confirmPassword: 'long-password', termsAccepted: true }
 beforeEach(() => {
+  vi.unstubAllEnvs(); vi.restoreAllMocks()
   vi.stubEnv('SUPABASE_URL', 'https://example.supabase.co'); vi.stubEnv('SUPABASE_SECRET_KEY', 'test-only'); vi.stubEnv('APP_URL', 'http://localhost:5173')
-  queries.length = 0; replies.length = 0; vi.clearAllMocks()
+  queries.length = 0; replies.length = 0; rpcReplies.length = 0; rateHits.clear(); vi.clearAllMocks()
+  // hit_rate_limit behaves like the shared database counter; other functions return queued replies.
+  db.rpc.mockImplementation(async (name, args) => {
+    if (name !== 'hit_rate_limit') return rpcReplies.shift() || { data: null, error: null }
+    const count = rateHits.get(args.p_bucket) || 0
+    if (count >= args.p_limit) return { data: false, error: null }
+    rateHits.set(args.p_bucket, count + 1); return { data: true, error: null }
+  })
   auth.getUser.mockResolvedValue({ data: { user }, error: null })
   auth.signUp.mockResolvedValue({ data: { user, session: null }, error: null })
   db.from.mockImplementation(table => {
@@ -68,10 +80,32 @@ describe('registration', () => {
     expect(registrationRedirect('/auth/callback?redirect=%2Fcheckout')).toBe('http://localhost:5173/auth/callback?redirect=%2Fcheckout')
     for (const value of ['https://evil.test', '//evil.test', 'http://localhost:9999', '/\\evil.test']) expect(() => registrationRedirect(value)).toThrow()
   })
-  it('limits registration by socket address', async () => {
+  it('limits registration through the shared database counter', async () => {
     for (let i = 0; i < 5; i++) expect((await request('POST', '/api/auth/register', registration, undefined, 'register-limit')).status).toBe(201)
     expect((await request('POST', '/api/auth/register', registration, undefined, 'register-limit')).status).toBe(429)
     expect(auth.signUp).toHaveBeenCalledTimes(5)
+    expect(db.rpc).toHaveBeenCalledWith('hit_rate_limit', expect.objectContaining({ p_limit: 5, p_window_seconds: 900 }))
+  })
+})
+describe('rate limiting', () => {
+  it('hashes buckets so raw addresses never reach the database', async () => {
+    await consumeRateLimit('order', { headers: {}, socket: { remoteAddress: '203.0.113.9' } }, 10, 60_000)
+    const bucket = db.rpc.mock.calls[0][1].p_bucket
+    expect(bucket).toMatch(/^[0-9a-f]{64}$/); expect(bucket).not.toContain('203.0.113.9')
+  })
+  it('trusts x-forwarded-for only on Vercel', () => {
+    const req = { headers: { 'x-forwarded-for': '198.51.100.7, 10.0.0.1' }, socket: { remoteAddress: '10.0.0.1' } }
+    expect(clientAddress(req)).toBe('10.0.0.1')
+    vi.stubEnv('VERCEL', '1')
+    expect(clientAddress(req)).toBe('198.51.100.7')
+  })
+  it('falls back to memory when the shared counter is unavailable', async () => {
+    db.rpc.mockResolvedValue({ data: null, error: { code: 'PGRST202' } })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const req = { headers: {}, socket: { remoteAddress: 'memory-fallback' } }
+    expect(await consumeRateLimit('test', req, 2, 60_000)).toBe(true)
+    expect(await consumeRateLimit('test', req, 2, 60_000)).toBe(true)
+    expect(await consumeRateLimit('test', req, 2, 60_000)).toBe(false)
   })
 })
 describe('order ownership and legacy compatibility', () => {
@@ -80,12 +114,23 @@ describe('order ownership and legacy compatibility', () => {
     expect(normalisePaymentSettings([{ key: 'delivery_config', value: { mode: 'free' } }])).toMatchObject({ paymentScope: 'full_order', deliveryCharge: 0 })
     expect(normalisePaymentSettings([])).toMatchObject({ paymentScope: 'full_order', deliveryCharge: null })
   })
+  const placed = (details = {}) => ({ data: { order: { order_reference: 'GW', status: 'PENDING_PAYMENT', subtotal: 50000, delivery_charge: null, total: null, currency: 'NGN', delivery_details: details }, lines: [{ productId: 'p', unitPrice: 25000, quantity: 2, lineTotal: 50000 }] }, error: null })
+  const placeOrderArgs = () => db.rpc.mock.calls.find(call => call[0] === 'place_order')[1]
   it('snapshots garments-only terms from settings, not browser input', async () => {
-    replies.push({ data: null }, { data: { id: 'p', name: 'Product', available: true } }, { data: { id: 'v', size: 'M', color: 'Black', price: 25000, stock_quantity: null, available: true } }, { data: [{ key: 'delivery_config', value: { mode: 'separate' } }] }, { data: { id: 'o', order_reference: 'GW', subtotal: 50000, delivery_charge: null, total: null, delivery_details: { paymentScope: 'garments_only' } } }, { data: null })
+    replies.push({ data: [{ key: 'delivery_config', value: { mode: 'separate' } }] })
+    rpcReplies.push(placed({ paymentScope: 'garments_only' }))
     const value = await createOrderInSupabase({ idempotencyKey: 'key', customer: { name: 'QA', email: null, phone: '08000000000' }, delivery: { state: 'Lagos', paymentScope: 'full_order' }, items: [{ productId: 'p', size: 'M', color: 'Black', quantity: 2 }] }, user)
-    const inserted = queries.find(q => q.table === 'orders' && q.calls.some(c => c[0] === 'insert')).calls.find(c => c[0] === 'insert')[1]
-    expect(inserted).toMatchObject({ subtotal: 50000, total: null, delivery_charge: null, delivery_details: { paymentScope: 'garments_only' }, status: 'PENDING_PAYMENT' })
+    expect(placeOrderArgs().p_order).toMatchObject({ delivery_charge: null, delivery_details: { paymentScope: 'garments_only' } })
     expect(value.paymentScope).toBe('garments_only')
+    expect(value.subtotal).toBe(50000)
+  })
+  it.each([['GW001', 'already been submitted'], ['GW002', 'products are unavailable'], ['GW003', 'variants are unavailable'], ['23505', 'already been submitted']])('maps database error %s to a 409', async (code, message) => {
+    replies.push({ data: [] }); rpcReplies.push({ data: null, error: { code } })
+    await expect(createOrderInSupabase({ idempotencyKey: 'key', customer: { name: 'QA', email: null, phone: '08000000000' }, delivery: {}, items: [{ productId: 'p', size: 'M', color: 'Black', quantity: 1 }] }, user)).rejects.toMatchObject({ status: 409, message: expect.stringContaining(message) })
+  })
+  it('does not hide unexpected database errors', async () => {
+    replies.push({ data: [] }); rpcReplies.push({ data: null, error: { code: 'XX000', message: 'boom' } })
+    await expect(createOrderInSupabase({ idempotencyKey: 'key', customer: { name: 'QA', email: null, phone: '08000000000' }, delivery: {}, items: [{ productId: 'p', size: 'M', color: 'Black', quantity: 1 }] }, user)).rejects.toMatchObject({ code: 'XX000' })
   })
   it('does not retroactively convert historical quotes when settings change', async () => {
     replies.push({ data: { user_id: user.id, order_reference: 'OLD', delivery_details: {}, total: null } }, { data: [{ key: 'delivery_config', value: { mode: 'separate' } }] })
@@ -110,11 +155,38 @@ describe('order ownership and legacy compatibility', () => {
     await expect(getOrderByAccessToken('GW', token)).rejects.toMatchObject({ status: 401 })
   })
   it('uses verified id and database pricing, preserving unquoted delivery', async () => {
-    replies.push({ data: null }, { data: { id: 'p', name: 'Product', available: true } }, { data: { id: 'v', size: 'M', color: 'Black', price: 25000, stock_quantity: null, available: true } }, { data: [] }, { data: { id: 'o', order_reference: 'GW', subtotal: 50000, delivery_charge: null, total: null } }, { data: null })
+    replies.push({ data: [] }); rpcReplies.push(placed())
     const value = await createOrderInSupabase({ user_id: 'attacker', idempotencyKey: 'key', customer: { name: 'Ada', email: null, phone: '08012345678' }, delivery: {}, items: [{ productId: 'p', size: 'M', color: 'Black', quantity: 2, price: 1 }] }, user)
-    const inserted = queries.find(q => q.table === 'orders' && q.calls.some(c => c[0] === 'insert')).calls.find(c => c[0] === 'insert')[1]
-    expect(inserted).toMatchObject({ user_id: user.id, subtotal: 50000, total: null, delivery_charge: null, status: 'PENDING_PAYMENT' }); expect(value.total).toBeNull()
+    expect(placeOrderArgs().p_order).toMatchObject({ user_id: user.id, delivery_charge: null })
+    // Browser prices never reach the database; it prices from its own tables.
+    expect(placeOrderArgs().p_items).toEqual([{ productId: 'p', size: 'M', color: 'Black', quantity: 2 }])
+    expect(value.total).toBeNull(); expect(value.items[0].unitPrice).toBe(25000)
     await expect(createOrderInSupabase({})).rejects.toMatchObject({ status: 401 })
+  })
+})
+describe('admin order status changes', () => {
+  it('only allows known statuses and keeps cancellation final', () => {
+    const known = adminStatusSchema.shape.status.options
+    expect(Object.keys(ORDER_STATUS_TRANSITIONS).sort()).toEqual([...known].sort())
+    for (const targets of Object.values(ORDER_STATUS_TRANSITIONS)) for (const target of targets) expect(known).toContain(target)
+    expect(ORDER_STATUS_TRANSITIONS.CANCELLED).toEqual([])
+    expect(canChangeOrderStatus('DELIVERED', 'PENDING_PAYMENT')).toBe(false)
+  })
+  it('rejects disallowed jumps before writing anything', async () => {
+    replies.push({ data: { id: 'o', status: 'DELIVERED' } })
+    await expect(changeAdminOrderStatus('GW', 'PENDING_PAYMENT', '', 'admin')).rejects.toMatchObject({ status: 409 })
+    replies.push({ data: { id: 'o', status: 'CANCELLED' } })
+    await expect(changeAdminOrderStatus('GW', 'PAID', '', 'admin')).rejects.toMatchObject({ status: 409 })
+    expect(db.rpc).not.toHaveBeenCalled()
+  })
+  it('writes allowed changes atomically with the status it checked', async () => {
+    replies.push({ data: { id: 'o', status: 'PROCESSING' } }); rpcReplies.push({ data: { reference: 'GW', status: 'CANCELLED' }, error: null })
+    expect(await changeAdminOrderStatus('GW', 'CANCELLED', 'Customer asked', 'admin')).toEqual({ reference: 'GW', status: 'CANCELLED' })
+    expect(db.rpc).toHaveBeenCalledWith('admin_set_order_status', { p_reference: 'GW', p_from_status: 'PROCESSING', p_to_status: 'CANCELLED', p_notes: 'Customer asked', p_admin_user_id: 'admin', p_action: 'STATUS_CHANGED' })
+  })
+  it('reports a conflict when another admin changed the order first', async () => {
+    replies.push({ data: { id: 'o', status: 'PAID' } }); rpcReplies.push({ data: null, error: { code: 'GW409' } })
+    await expect(changeAdminOrderStatus('GW', 'PROCESSING', '', 'admin')).rejects.toMatchObject({ status: 409 })
   })
 })
 describe('customer data isolation', () => {

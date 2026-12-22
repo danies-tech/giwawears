@@ -6,16 +6,17 @@ import { createOrderInSupabase, getOrderByAccessToken, getProductFromSupabase, g
 import { authenticateAdmin, changeAdminOrderStatus, getAdminCollections, getAdminOrders, getAdminOverview, getAdminProducts, getAdminSettings, saveAdminCollection, saveAdminProduct, saveAdminSettings, uploadAdminImage } from './admin.js';
 import { parseAdminCollection, parseAdminImage, parseAdminProduct, parseAdminSettings, parseAdminStatus, parseOrderInput } from './validation.js';
 import { authenticateCustomer, registerCustomer, getCustomerProfile, updateCustomerProfile, getCustomerAddresses, saveCustomerAddress, deleteCustomerAddress, getCustomerOrders } from './customer.js';
+import { consumeRateLimit } from './rate-limit.js';
 
 try { loadEnvFile(); } catch { /* .env is optional in deployed environments. */ }
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAX_BODY_BYTES = 1_000_000;
 const productFile = path.join(root, 'data', 'products.json');
-const orderAttempts = new Map();
-const registrationAttempts = new Map();
 const ORDER_RATE_WINDOW_MS = 60_000;
 const ORDER_RATE_LIMIT = 10;
+const REGISTRATION_RATE_WINDOW_MS = 900_000;
+const REGISTRATION_RATE_LIMIT = 5;
 
 class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -72,23 +73,9 @@ async function requireAdmin(request) {
   return authenticateAdmin(header.startsWith('Bearer ') ? header.slice(7) : '')
 }
 
-function enforceOrderRateLimit(request) {
-  const key = request.socket.remoteAddress || 'unknown'
-  const now = Date.now()
-  const recent = (orderAttempts.get(key) || []).filter(timestamp => now - timestamp < ORDER_RATE_WINDOW_MS)
-  if (recent.length >= ORDER_RATE_LIMIT) throw new HttpError(429, 'Too many order attempts. Please try again shortly.')
-  recent.push(now)
-  orderAttempts.set(key, recent)
-}
-
 async function handleApi(request, response, pathname, searchParams) {
   if (request.method === 'POST' && pathname === '/api/auth/register') {
-    const key = request.socket.remoteAddress || 'unknown'
-    const now = Date.now()
-    for (const [ip, attempts] of registrationAttempts) if (now - attempts.at(-1) >= 900_000) registrationAttempts.delete(ip)
-    const recent = (registrationAttempts.get(key) || []).filter(time => now - time < 900_000)
-    if (recent.length >= 5) throw new HttpError(429, 'Too many registration attempts. Please try again later.')
-    registrationAttempts.set(key, [...recent, now])
+    if (!await consumeRateLimit('register', request, REGISTRATION_RATE_LIMIT, REGISTRATION_RATE_WINDOW_MS)) throw new HttpError(429, 'Too many registration attempts. Please try again later.')
     return sendJson(response, 201, await registerCustomer(await readBody(request)))
   }
   if (pathname.startsWith('/api/customer/')) {
@@ -152,7 +139,7 @@ async function handleApi(request, response, pathname, searchParams) {
   if (request.method === 'POST' && pathname === '/api/orders') {
     const user = await authenticateCustomer(request.headers.authorization);
     if (!String(request.headers['content-type'] || '').includes('application/json')) throw new HttpError(415, 'Content-Type must be application/json');
-    enforceOrderRateLimit(request)
+    if (!await consumeRateLimit('order', request, ORDER_RATE_LIMIT, ORDER_RATE_WINDOW_MS)) throw new HttpError(429, 'Too many order attempts. Please try again shortly.')
     const input = parseOrderInput(await readBody(request));
     const databaseOrder = await createOrderInSupabase(input, user);
     if (databaseOrder) return sendJson(response, 201, databaseOrder);
